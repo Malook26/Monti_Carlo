@@ -43,6 +43,11 @@ public final class PiExperimentRunner {
             InteractiveSession.main(args);
             return;
         }
+        if (args[0].equals("--visual")) {
+            // live Swing visualizer; remaining args: --threads --target --seed --snapshot
+            PiVisualizer.main(Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         Options opt = Options.parse(args);
         new PiExperimentRunner(opt).runAll();
     }
