@@ -1,21 +1,18 @@
 package pi;
 
 /**
- * Abstraction for any strategy that estimates pi by Monte Carlo sampling.
+ * Common interface for the sequential and the parallel estimator.
  *
- * <p>Implementations may hold resources (e.g. a thread pool), so the interface extends
- * {@link AutoCloseable}; use try-with-resources.
+ * Idea: throw random points (x, y) into the unit square. The quarter circle x^2 + y^2 <= 1
+ * covers pi/4 of the square, so pi is about 4 * (points inside) / (total points).
  */
-public interface PiEstimator extends AutoCloseable {
+public interface PiEstimator {
 
-    /** Runs one estimation with the given configuration and returns the result with timing. */
-    EstimationResult estimate(SimulationConfig config);
+    /** Counts how many of the random points land inside the quarter circle. */
+    long countInside(SimulationConfig config);
 
-    /** Short human-readable name used in reports and CSV files. */
-    String name();
-
-    /** Releases resources. No-op by default; does not throw checked exceptions. */
-    @Override
-    default void close() {
+    /** Turns the count into an estimate of pi. */
+    default double estimatePi(SimulationConfig config) {
+        return 4.0 * countInside(config) / config.totalPoints();
     }
 }

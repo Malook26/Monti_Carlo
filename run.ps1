@@ -1,10 +1,8 @@
 # Build, test and run the Monte Carlo pi project.
-#   .\run.ps1            -> compile + tests + interactive mode (asks for points, threads, repetitions)
-#   .\run.ps1 -Visual    -> compile + tests + live visualizer window
-#   .\run.ps1 -Full      -> compile + tests + full experiments + plots (results/)
-#   .\run.ps1 -Quick     -> compile + tests + small demo run (~10 s)
-#   .\run.ps1 -TestsOnly -> compile + tests
-param([switch]$Visual, [switch]$Full, [switch]$Quick, [switch]$TestsOnly)
+#   .\run.cmd            -> compile + tests + interactive mode (asks for points, threads, repetitions)
+#   .\run.cmd -Full      -> compile + tests + full experiment (table + results/results.csv) + plots
+#   .\run.cmd -TestsOnly -> compile + tests
+param([switch]$Full, [switch]$TestsOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -17,14 +15,9 @@ java -cp out pi.PiEstimatorTests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($TestsOnly) { exit 0 }
 
-if ($Quick) {
-    java -cp out pi.PiExperimentRunner --quick --out results-quick
-    python scripts/plot_results.py results-quick
-} elseif ($Visual) {
-    java -cp out pi.PiExperimentRunner --visual
-} elseif ($Full) {
-    java -cp out pi.PiExperimentRunner --out results
-    python scripts/plot_results.py results
+if ($Full) {
+    java -cp out pi.PiExperimentRunner --full
+    python scripts/plot_results.py
 } else {
     java -cp out pi.PiExperimentRunner
 }
