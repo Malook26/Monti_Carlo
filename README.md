@@ -2,6 +2,21 @@
 
 Requires Java 17+ (tested on OpenJDK 25). Plots also need Python 3 + matplotlib.
 
+## Requirements checklist
+
+| Requirement (roadmap / rubric) | Where it is | How to see it |
+|---|---|---|
+| `SequentialPiEstimator` | `src/pi/SequentialPiEstimator.java` | `.\run.cmd` |
+| `ParallelPiEstimator`: fixed thread pool, `Callable`, `Future` | `src/pi/ParallelPiEstimator.java` | `.\run.cmd` |
+| `SimulationConfig`, `PiEstimator` | `src/pi/SimulationConfig.java`, `src/pi/PiEstimator.java` | |
+| `PiExperimentRunner`: vary points and threads, measure runtime and error | `src/pi/PiExperimentRunner.java` | `.\run.cmd -Full` |
+| Tables and plots | `results/*.csv`, `results/fig_*.png` | `.\run.cmd -Full` |
+| Correctness: repeatable evidence (tests and measured runs) | `test/pi/PiEstimatorTests.java` (12 tests), `results/test_log.txt`, `results/raw_runs.csv` | `.\run.cmd -TestsOnly` |
+| Parallel design: no shared state, exceptions handled, pool reused | `ParallelPiEstimator` (`SamplingTask`, `partition`, `close`) | |
+| OOP: interface, two implementations, immutable records | `src/pi/` | |
+| Bonus: convergence visualization | `src/pi/PiVisualizer.java`, `results/visualizer.png`, `results/fig_error_convergence.png` | `.\run.cmd -Visual` |
+| Bonus: automated runner and exports | `run.cmd`, `PiExperimentRunner` (CSV), `scripts/plot_results.py` (PNG) | `.\run.cmd -Full` |
+| Report (about 3 pages) and presentation (5–8 min) | handed in separately | |
 ## Run
 
 ```powershell
