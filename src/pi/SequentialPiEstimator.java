@@ -1,13 +1,13 @@
 package pi;
 
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.SplittableRandom;
 
 /** Baseline: one thread throws all the points. The thread count in the config is ignored. */
 public class SequentialPiEstimator implements PiEstimator {
 
     @Override
     public long countInside(SimulationConfig config) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        SplittableRandom random = new SplittableRandom();
         long inside = 0;
         for (long i = 0; i < config.totalPoints(); i++) {
             double x = random.nextDouble();

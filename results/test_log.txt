@@ -1,0 +1,8 @@
+﻿PASS  invalid settings are rejected
+PASS  points are split exactly (sizes differ by at most 1)
+PASS  sequential estimate is within 5 standard errors of pi
+PASS  parallel estimate is within 5 standard errors of pi
+PASS  parallel works when N does not divide evenly and when threads > N
+PASS  sequential and parallel agree
+
+6 passed, 0 failed

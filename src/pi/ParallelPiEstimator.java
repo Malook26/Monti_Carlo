@@ -2,12 +2,12 @@ package pi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.SplittableRandom;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Parallel version using a fixed thread pool, Callable tasks and Futures.
@@ -49,9 +49,9 @@ public class ParallelPiEstimator implements PiEstimator {
         }
     }
 
-    /** Work done by one task. ThreadLocalRandom gives each thread its own generator (no contention). */
+    /** Work done by one task. Each task creates its own random generator, so threads never share one. */
     private static long countChunk(long points) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        SplittableRandom random = new SplittableRandom();
         long inside = 0;
         for (long i = 0; i < points; i++) {
             double x = random.nextDouble();
