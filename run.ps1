@@ -1,8 +1,9 @@
 # Build, test and run the Monte Carlo pi project.
 #   .\run.cmd            -> compile + tests + interactive mode (asks for points, threads, repetitions)
+#   .\run.cmd -Ui        -> compile + tests + web UI in your browser (http://localhost:8080)
 #   .\run.cmd -Full      -> compile + tests + full experiment (table + results/results.csv) + plots
 #   .\run.cmd -TestsOnly -> compile + tests
-param([switch]$Full, [switch]$TestsOnly)
+param([switch]$Ui, [switch]$Full, [switch]$TestsOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -15,7 +16,9 @@ java -cp out pi.PiEstimatorTests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($TestsOnly) { exit 0 }
 
-if ($Full) {
+if ($Ui) {
+    java -cp out pi.PiWebServer
+} elseif ($Full) {
     java -cp out pi.PiExperimentRunner --full
     python scripts/plot_results.py
 } else {

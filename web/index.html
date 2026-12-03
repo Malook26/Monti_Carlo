@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monte Carlo π</title>
+<style>
+  :root {
+    --ink: #1a202c; --muted: #5a6577; --line: #e2e8f0; --bg: #f5f7fa; --card: #fff;
+    --blue: #2b6cb0; --orange: #dd6b20; --gray: #4a5568; --green: #2f855a; --red: #c53030;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: #14213d; color: #fff; padding: 22px 32px; }
+  header h1 { margin: 0; font-size: 26px; font-weight: 600; }
+  header p { margin: 4px 0 0; color: #c3cedf; font-size: 14px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 48px; display: grid; gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; }
+  .card h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+  form { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  input { width: 170px; padding: 9px 11px; font-size: 16px; border: 1px solid #cbd5e0; border-radius: 6px; font-family: inherit; }
+  input:focus { outline: 2px solid var(--blue); outline-offset: 1px; border-color: transparent; }
+  button { padding: 10px 22px; font-size: 15px; font-weight: 600; border-radius: 6px; border: 0; cursor: pointer; font-family: inherit; }
+  .run { background: var(--blue); color: #fff; }
+  .run:disabled { background: #90a4bf; cursor: wait; }
+  .preset { background: #edf2f7; color: var(--ink); padding: 10px 14px; font-weight: 500; }
+  .hint { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+  .error { color: var(--red); font-weight: 600; }
+  .row { display: grid; grid-template-columns: 380px 1fr; gap: 20px; }
+  canvas { display: block; width: 100%; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .stat .k { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .stat .v { font-size: 28px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stat .s { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .verdict { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: #ebf4ff; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  th:first-child, td:first-child { text-align: left; }
+  .legend { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .empty { color: var(--muted); font-size: 14px; }
+  @media (max-width: 900px) { .row { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monte Carlo estimation of π</h1>
+  <p>Sequential vs parallel (ExecutorService · Callable · Future) — <span id="cpu">detecting CPU…</span></p>
+</header>
+
+<main>
+  <section class="card">
+    <form id="form">
+      <label>Number of points <input id="points" value="100000000" autocomplete="off"></label>
+      <label>Number of threads <input id="threads" value="8" autocomplete="off"></label>
+      <label>Repetitions <input id="reps" value="5" autocomplete="off"></label>
+      <button class="run" id="run" type="submit">Run experiment</button>
+      <button class="preset" type="button" data-points="10000">Small: 10⁴</button>
+      <button class="preset" type="button" data-points="1000000">Medium: 10⁶</button>
+      <button class="preset" type="button" data-points="100000000">Large: 10⁸</button>
+    </form>
+    <p class="hint" id="status">You can type 100000000, 100,000,000 or 1e8. Each run does a warm-up first, then times both versions.</p>
+  </section>
+
+  <div class="row">
+    <section class="card">
+      <h2>Random points in the quarter circle</h2>
+      <canvas id="dots" width="336" height="336" aria-label="Random points in the unit square"></canvas>
+      <div class="legend"><span style="--c:var(--blue)">inside</span><span style="--c:var(--orange)">outside</span></div>
+      <p class="hint" id="dotsText">π ≈ 4 × inside ÷ total. This picture shows the first few thousand points.</p>
+    </section>
+
+    <section class="card">
+      <h2>Results</h2>
+      <div id="summary"><p class="empty">Press <b>Run experiment</b> to see the results.</p></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Time per trial (ms)</h2>
+    <canvas id="bars" height="260" aria-label="Bar chart of time per trial"></canvas>
+    <div class="legend"><span style="--c:var(--gray)">sequential</span><span style="--c:var(--blue)">parallel</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Trials</h2>
+    <div id="trials"><p class="empty">No trials yet.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>All runs this session</h2>
+    <div id="history"><p class="empty">Try the same number of points with 1, 2, 4, 8 and 16 threads to compare.</p></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const runs = [];
+let lastTrials = null;
+let cores = 0;
+
+const fmtMs = (v) => v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : v.toFixed(1);
+const fmtN = (n) => n.toLocaleString("en-US");
+const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const parseCount = (t) => { const v = Number(String(t).replace(/[,_\s]/g, "")); return Number.isInteger(v) && v > 0 ? v : null; };
+
+fetch("/api/info").then((r) => r.json()).then((info) => {
+  cores = info.cores;
+  $("cpu").textContent = `this computer has ${cores} hardware threads`;
+  $("threads").value = cores;
+});
+
+document.querySelectorAll(".preset").forEach((b) => b.addEventListener("click", () => { $("points").value = b.dataset.points; }));
+
+// ---------------------------------------------------------------- points picture
+const dots = $("dots");
+const dctx = dots.getContext("2d");
+let dotTimer = null;
+function resetDots() {
+  const s = dots.width;
+  dctx.fillStyle = "#fff"; dctx.fillRect(0, 0, s, s);
+  dctx.strokeStyle = "#a0aec0"; dctx.lineWidth = 1; dctx.strokeRect(0.5, 0.5, s - 1, s - 1);
+}
+function drawArc() {
+  const s = dots.width;
+  dctx.strokeStyle = "#1a202c"; dctx.lineWidth = 2;
+  dctx.beginPath(); dctx.arc(0, s, s - 1, -Math.PI / 2, 0); dctx.stroke();
+}
+function animateDots(total) {
+  clearInterval(dotTimer);
+  resetDots();
+  const s = dots.width, max = Math.min(total, 4000);
+  let drawn = 0, inside = 0;
+  dotTimer = setInterval(() => {
+    const batch = Math.max(5, Math.ceil(drawn / 15));
+    for (let i = 0; i < batch && drawn < max; i++, drawn++) {
+      const x = Math.random(), y = Math.random(), hit = x * x + y * y <= 1;
+      if (hit) inside++;
+      dctx.fillStyle = hit ? "#2b6cb0" : "#dd6b20";
+      dctx.fillRect(x * s - 1.5, (1 - y) * s - 1.5, 3, 3);
+    }
+    drawArc();
+    $("dotsText").textContent = `${fmtN(drawn)} points shown: ${fmtN(inside)} inside → π ≈ 4 × ${inside} ÷ ${drawn} = ${(4 * inside / drawn).toFixed(4)}`;
+    if (drawn >= max) clearInterval(dotTimer);
+  }, 30);
+}
+resetDots(); drawArc();
+
+// ---------------------------------------------------------------- bar chart
+function drawBars(trials) {
+  const c = $("bars"), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = 260;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext("2d"); g.scale(dpr, dpr);
+  g.clearRect(0, 0, w, h);
+  const left = 56, bottom = 30, top = 10, ph = h - top - bottom, pw = w - left - 10;
+  // round the axis to a clean step: 1, 2 or 5 times a power of ten
+  const top0 = Math.max(...trials.flatMap((t) => [t.seqMs, t.parMs]));
+  const mag = Math.pow(10, Math.floor(Math.log10(top0 / 4)));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s * 4 >= top0);
+  const ticks = Math.ceil(top0 / step), maxV = step * ticks;
+  g.font = "12px Segoe UI, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
+  for (let i = 0; i <= ticks; i++) {
+    const v = maxV * i / ticks, y = top + ph - ph * i / ticks;
+    g.strokeStyle = "#e2e8f0"; g.beginPath(); g.moveTo(left, y); g.lineTo(left + pw, y); g.stroke();
+    g.fillStyle = "#5a6577"; g.fillText(fmtMs(v), left - 8, y);
+  }
+  const group = pw / trials.length, bw = Math.min(40, group * 0.32);
+  g.textAlign = "center"; g.textBaseline = "top";
+  trials.forEach((t, i) => {
+    const cx = left + group * i + group / 2;
+    [[t.seqMs, "#4a5568", -1], [t.parMs, "#2b6cb0", 1]].forEach(([v, col, side]) => {
+      const bh = ph * v / maxV;
+      g.fillStyle = col;
+      g.fillRect(cx + (side < 0 ? -bw - 2 : 2), top + ph - bh, bw, bh);
+    });
+    g.fillStyle = "#5a6577"; g.fillText(`trial ${i + 1}`, cx, top + ph + 8);
+  });
+}
+
+// ---------------------------------------------------------------- run
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const points = parseCount($("points").value), threads = parseCount($("threads").value), reps = parseCount($("reps").value);
+  if (!points || !threads || !reps) {
+    $("status").innerHTML = '<span class="error">Enter positive whole numbers (for example 1e8, 16, 5).</span>';
+    return;
+  }
+  $("run").disabled = true;
+  $("run").textContent = "Running…";
+  $("status").textContent = `Warming up, then timing ${reps} sequential and ${reps} parallel runs of ${fmtN(points)} points…`;
+  animateDots(points);
+  const started = performance.now();
+  try {
+    const r = await fetch(`/api/run?points=${points}&threads=${threads}&reps=${reps}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    show(data);
+    $("status").textContent = `Done in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+  } catch (err) {
+    $("status").innerHTML = `<span class="error">${err.message}</span>`;
+  } finally {
+    $("run").disabled = false;
+    $("run").textContent = "Run experiment";
+  }
+});
+
+function show(d) {
+  const seqMs = median(d.trials.map((t) => t.seqMs)), parMs = median(d.trials.map((t) => t.parMs));
+  const seqPi = mean(d.trials.map((t) => t.seqPi)), parPi = mean(d.trials.map((t) => t.parPi));
+  const speedup = seqMs / parMs, eff = speedup / d.threads;
+  const parErr = mean(d.trials.map((t) => Math.abs(t.parPi - Math.PI)));
+  const faster = speedup > 1.05;
+
+  $("summary").innerHTML = `
+    <div class="stats">
+      <div class="stat"><div class="k">Sequential</div><div class="v">${fmtMs(seqMs)} ms</div><div class="s">median of ${d.reps}</div></div>
+      <div class="stat"><div class="k">Parallel</div><div class="v">${fmtMs(parMs)} ms</div><div class="s">${d.threads} threads, median of ${d.reps}</div></div>
+      <div class="stat"><div class="k">Speedup</div><div class="v" style="color:${faster ? "var(--green)" : "var(--red)"}">${speedup.toFixed(2)}×</div><div class="s">efficiency ${eff.toFixed(2)}</div></div>
+      <div class="stat"><div class="k">π (parallel)</div><div class="v">${parPi.toFixed(6)}</div><div class="s">sequential ${seqPi.toFixed(6)}</div></div>
+      <div class="stat"><div class="k">Average error</div><div class="v">${parErr.toExponential(1)}</div><div class="s">expected ≈ ${d.expectedError.toExponential(1)}</div></div>
+      <div class="stat"><div class="k">Real π</div><div class="v">3.141593</div><div class="s">Math.PI</div></div>
+    </div>
+    <div class="verdict">${faster
+      ? `Parallel was <b>${speedup.toFixed(1)}× faster</b> with ${d.threads} threads.` + (d.threads > d.cores ? " (More threads than the CPU has.)" : "")
+      : `Sequential was faster: ${fmtN(d.points)} points is too little work to pay for starting the threads. Try 10⁷ or 10⁸.`}
+      Both versions are equally accurate: the error depends only on the number of points.</div>`;
+
+  lastTrials = d.trials;
+  drawBars(d.trials);
+
+  $("trials").innerHTML = `<table><tr><th>Trial</th><th>Sequential π</th><th>Seq. ms</th><th>Parallel π</th><th>Par. ms</th><th>Speedup</th></tr>${
+    d.trials.map((t, i) => `<tr><td>${i + 1}</td><td>${t.seqPi.toFixed(8)}</td><td>${fmtMs(t.seqMs)}</td><td>${t.parPi.toFixed(8)}</td><td>${fmtMs(t.parMs)}</td><td>${(t.seqMs / t.parMs).toFixed(2)}×</td></tr>`).join("")
+  }</table>`;
+
+  runs.push({ points: d.points, threads: d.threads, reps: d.reps, seqMs, parMs, speedup, eff, parPi });
+  $("history").innerHTML = `<table><tr><th>#</th><th>Points</th><th>Threads</th><th>Seq. ms</th><th>Par. ms</th><th>Speedup</th><th>Efficiency</th><th>π (parallel)</th></tr>${
+    runs.map((h, i) => `<tr><td>${i + 1}</td><td>${fmtN(h.points)}</td><td>${h.threads}</td><td>${fmtMs(h.seqMs)}</td><td>${fmtMs(h.parMs)}</td><td>${h.speedup.toFixed(2)}×</td><td>${h.eff.toFixed(2)}</td><td>${h.parPi.toFixed(6)}</td></tr>`).reverse().join("")
+  }</table>`;
+}
+
+window.addEventListener("resize", () => { if (lastTrials) drawBars(lastTrials); });
+</script>
+</body>
+</html>
