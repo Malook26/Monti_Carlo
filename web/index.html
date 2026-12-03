@@ -102,7 +102,7 @@ const runs = [];
 let lastTrials = null;
 let cores = 0;
 
-const fmtMs = (v) => v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : v.toFixed(1);
+const fmtMs = (v) => v === 0 ? "0" : v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : v.toFixed(1);
 const fmtN = (n) => n.toLocaleString("en-US");
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -111,7 +111,7 @@ const parseCount = (t) => { const v = Number(String(t).replace(/[,_\s]/g, "")); 
 fetch("/api/info").then((r) => r.json()).then((info) => {
   cores = info.cores;
   $("cpu").textContent = `this computer has ${cores} hardware threads`;
-  $("threads").value = cores;
+  if (!new URLSearchParams(location.search).get("threads")) $("threads").value = cores;
 });
 
 document.querySelectorAll(".preset").forEach((b) => b.addEventListener("click", () => { $("points").value = b.dataset.points; }));
@@ -200,7 +200,8 @@ $("form").addEventListener("submit", async (e) => {
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || r.statusText);
     show(data);
-    $("status").textContent = `Done in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+    const secs = (performance.now() - started) / 1000;
+    $("status").textContent = secs >= 0.1 ? `Done in ${secs.toFixed(1)} s.` : "Done.";
   } catch (err) {
     $("status").innerHTML = `<span class="error">${err.message}</span>`;
   } finally {
@@ -244,6 +245,11 @@ function show(d) {
 }
 
 window.addEventListener("resize", () => { if (lastTrials) drawBars(lastTrials); });
+
+// Optional: open http://localhost:8080/?points=1e8&threads=16&reps=5&run to fill the form and run at once
+const params = new URLSearchParams(location.search);
+["points", "threads", "reps"].forEach((k) => { if (params.get(k)) $(k).value = params.get(k); });
+if (params.has("run")) setTimeout(() => $("form").requestSubmit(), 300);
 </script>
 </body>
 </html>
