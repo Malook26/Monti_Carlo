@@ -1,8 +1,9 @@
 # Build, test and run the Monte Carlo pi project.
-#   .\run.ps1            -> compile + tests + full experiments + plots
+#   .\run.ps1            -> compile + tests + interactive mode (asks for points, threads, repetitions)
+#   .\run.ps1 -Full      -> compile + tests + full experiments + plots (results/)
 #   .\run.ps1 -Quick     -> compile + tests + small demo run (~10 s)
 #   .\run.ps1 -TestsOnly -> compile + tests
-param([switch]$Quick, [switch]$TestsOnly)
+param([switch]$Full, [switch]$Quick, [switch]$TestsOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -18,7 +19,9 @@ if ($TestsOnly) { exit 0 }
 if ($Quick) {
     java -cp out pi.PiExperimentRunner --quick --out results-quick
     python scripts/plot_results.py results-quick
-} else {
+} elseif ($Full) {
     java -cp out pi.PiExperimentRunner --out results
     python scripts/plot_results.py results
+} else {
+    java -cp out pi.PiExperimentRunner
 }

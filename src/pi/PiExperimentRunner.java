@@ -38,6 +38,11 @@ public final class PiExperimentRunner {
 
     public static void main(String[] args) throws IOException {
         Locale.setDefault(Locale.ROOT);
+        if (args.length == 0) {
+            // no options: ask the user for N, threads and repetitions (menu loops until "2. No")
+            InteractiveSession.main(args);
+            return;
+        }
         Options opt = Options.parse(args);
         new PiExperimentRunner(opt).runAll();
     }
