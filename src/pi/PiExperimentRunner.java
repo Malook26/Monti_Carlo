@@ -1,39 +1,27 @@
 package pi;
 
-import java.io.IOException;
-import java.io.PrintWriter;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
+
 import java.util.Locale;
 import java.util.Scanner;
 
 /**
- * Runs the experiments.
+ * Terminal mode: asks for points, threads and repetitions, runs both estimators, repeats until "2. No".
  *
- *   java -cp out pi.PiExperimentRunner          asks for points, threads and repetitions, repeats until "2. No"
- *   java -cp out pi.PiExperimentRunner --full   tries every N and thread count, prints a table, saves results/results.csv
+ *   java -cp out pi.PiExperimentRunner
  *
- * Timing: a warm-up run first (so the JIT compiles the loop), then several timed runs.
- * We report the median time because it ignores one-off slow runs.
+ * Timing: warm-up rounds first (so the JIT compiles the loop), then the timed trials.
+ * We report the median time and the median error because they ignore one-off unusual trials.
  */
 public class PiExperimentRunner {
 
-    private static final long[] FULL_POINTS = {10_000, 100_000, 1_000_000, 10_000_000, 100_000_000};
-    private static final int[] FULL_THREADS = {1, 2, 4, 8, 16};
-    private static final int FULL_REPETITIONS = 5;
 
     private final PiEstimator sequential = new SequentialPiEstimator();
     private final PiEstimator parallel = new ParallelPiEstimator();
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) {
         Locale.setDefault(Locale.ROOT);
-        PiExperimentRunner runner = new PiExperimentRunner();
-        if (args.length > 0 && args[0].equals("--full")) {
-            runner.runFullExperiment();
-        } else {
-            runner.runInteractive();
-        }
+        new PiExperimentRunner().runInteractive();
     }
 
     // ------------------------------------------------------------------ interactive mode
@@ -58,8 +46,7 @@ public class PiExperimentRunner {
 
     private void runOneExperiment(SimulationConfig config, int repetitions) {
         System.out.println("\nPerforming warm-up...");
-        sequential.estimatePi(config);
-        parallel.estimatePi(config);
+        warmUp(sequential, parallel, config.numThreads());
         System.out.println("Warm-up completed.\n");
 
         double[] seqTimes = new double[repetitions];
@@ -91,9 +78,9 @@ public class PiExperimentRunner {
         System.out.printf("Total points  : %,d%n", config.totalPoints());
         System.out.printf("Threads       : %d%n", config.numThreads());
         System.out.printf("Repetitions   : %d%n%n", repetitions);
-        System.out.printf("%-11s %14s %12s %12s%n", "", "average pi", "avg error", "median ms");
-        System.out.printf("%-11s %14.10f %12.2e %12.3f%n", "Sequential", average(seqPis), averageError(seqPis), median(seqTimes));
-        System.out.printf("%-11s %14.10f %12.2e %12.3f%n%n", "Parallel", average(parPis), averageError(parPis), median(parTimes));
+        System.out.printf("%-11s %14s %13s %12s%n", "", "average pi", "median error", "median ms");
+        System.out.printf("%-11s %14.10f %13.2e %12.3f%n", "Sequential", average(seqPis), medianError(seqPis), median(seqTimes));
+        System.out.printf("%-11s %14.10f %13.2e %12.3f%n%n", "Parallel", average(parPis), medianError(parPis), median(parTimes));
         System.out.printf("Expected error for this N : about %.2e (1.64 / sqrt(N))%n", expectedError(config.totalPoints()));
         System.out.printf("Speedup                   : %.2fx -> %s%n", speedup,
                 speedup > 1 ? "parallel was faster" : "sequential was faster (too few points to pay for the threads)");
@@ -137,62 +124,24 @@ public class PiExperimentRunner {
         }
     }
 
-    // ------------------------------------------------------------------ full experiment
+    // ------------------------------------------------------------------ warm-up
 
-    private void runFullExperiment() throws IOException {
-        int cores = Runtime.getRuntime().availableProcessors();
-        System.out.printf("Full experiment: N = 1e4..1e8, threads = %s, %d timed runs each (median). CPU threads: %d%n%n",
-                Arrays.toString(FULL_THREADS), FULL_REPETITIONS, cores);
+    private static final long WARM_UP_POINTS = 10_000_000;
+    private static final int WARM_UP_ROUNDS = 5;
 
-        // warm-up so the JIT compiles both loops before anything is timed
-        SimulationConfig warmUp = new SimulationConfig(10_000_000, cores);
-        for (int i = 0; i < 3; i++) {
-            sequential.estimatePi(warmUp);
-            parallel.estimatePi(warmUp);
+    /**
+     * Runs both estimators a few times before anything is timed. Java starts by interpreting the
+     * code and compiles the hot loop (and the thread-pool code) only after it has run for a while.
+     * With a single warm-up run that compilation was still going on during trial 1, so the first
+     * parallel time came out too high. Several rounds of 10 million points with the same thread
+     * count finish it. The compiled code does not depend on N, so the size of the warm-up can be fixed.
+     */
+    static void warmUp(PiEstimator sequential, PiEstimator parallel, int threads) {
+        SimulationConfig warmUpConfig = new SimulationConfig(WARM_UP_POINTS, threads);
+        for (int i = 0; i < WARM_UP_ROUNDS; i++) {
+            sequential.estimatePi(warmUpConfig);
+            parallel.estimatePi(warmUpConfig);
         }
-
-        Path out = Path.of("results", "results.csv");
-        Files.createDirectories(out.getParent());
-        try (PrintWriter csv = new PrintWriter(Files.newBufferedWriter(out))) {
-            csv.println("points,estimator,threads,median_ms,speedup,efficiency,mean_pi,mean_abs_error,expected_error");
-            System.out.printf("%12s %-10s %7s %12s %8s %10s %14s %12s%n",
-                    "points", "estimator", "threads", "median ms", "speedup", "efficiency", "mean pi", "mean error");
-
-            for (long n : FULL_POINTS) {
-                Measurement seq = measure(sequential, new SimulationConfig(n, 1));
-                print(csv, n, "sequential", 1, seq, seq.medianMs);
-                for (int threads : FULL_THREADS) {
-                    Measurement par = measure(parallel, new SimulationConfig(n, threads));
-                    print(csv, n, "parallel", threads, par, seq.medianMs);
-                }
-                System.out.println();
-            }
-        }
-        System.out.println("Saved " + out.toAbsolutePath());
-    }
-
-    /** Result of several timed runs of one configuration. */
-    private record Measurement(double medianMs, double meanPi, double meanError) { }
-
-    private static Measurement measure(PiEstimator estimator, SimulationConfig config) {
-        estimator.estimatePi(config); // warm-up for this size
-        double[] times = new double[FULL_REPETITIONS];
-        double[] pis = new double[FULL_REPETITIONS];
-        for (int i = 0; i < FULL_REPETITIONS; i++) {
-            long start = System.nanoTime();
-            pis[i] = estimator.estimatePi(config);
-            times[i] = (System.nanoTime() - start) / 1_000_000.0;
-        }
-        return new Measurement(median(times), average(pis), averageError(pis));
-    }
-
-    private static void print(PrintWriter csv, long n, String name, int threads, Measurement m, double seqMs) {
-        double speedup = seqMs / m.medianMs;
-        double efficiency = speedup / threads;
-        System.out.printf("%,12d %-10s %7d %12.3f %8.2f %10.2f %14.8f %12.2e%n",
-                n, name, threads, m.medianMs, speedup, efficiency, m.meanPi, m.meanError);
-        csv.printf("%d,%s,%d,%.4f,%.4f,%.4f,%.10f,%.6e,%.6e%n",
-                n, name, threads, m.medianMs, speedup, efficiency, m.meanPi, m.meanError, expectedError(n));
     }
 
     // ------------------------------------------------------------------ small math helpers
@@ -207,8 +156,9 @@ public class PiExperimentRunner {
         return Arrays.stream(values).average().orElse(Double.NaN);
     }
 
-    private static double averageError(double[] pis) {
-        return Arrays.stream(pis).map(pi -> Math.abs(pi - Math.PI)).average().orElse(Double.NaN);
+    /** Median of |pi - estimate| over the trials. */
+    private static double medianError(double[] pis) {
+        return median(Arrays.stream(pis).map(pi -> Math.abs(pi - Math.PI)).toArray());
     }
 
     private static double median(double[] values) {

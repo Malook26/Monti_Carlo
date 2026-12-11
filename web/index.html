@@ -67,10 +67,9 @@
 
   <div class="row">
     <section class="card">
-      <h2>Random points in the quarter circle</h2>
-      <canvas id="dots" width="336" height="336" aria-label="Random points in the unit square"></canvas>
+      <h2>Monte Carlo graph</h2>
+      <canvas id="dots" width="336" height="336" aria-label="Monte Carlo graph: random points in the unit square"></canvas>
       <div class="legend"><span style="--c:var(--blue)">inside</span><span style="--c:var(--orange)">outside</span></div>
-      <p class="hint" id="dotsText">π ≈ 4 × inside ÷ total. This picture shows the first few thousand points.</p>
     </section>
 
     <section class="card">
@@ -134,17 +133,15 @@ function animateDots(total) {
   clearInterval(dotTimer);
   resetDots();
   const s = dots.width, max = Math.min(total, 4000);
-  let drawn = 0, inside = 0;
+  let drawn = 0;
   dotTimer = setInterval(() => {
     const batch = Math.max(5, Math.ceil(drawn / 15));
     for (let i = 0; i < batch && drawn < max; i++, drawn++) {
       const x = Math.random(), y = Math.random(), hit = x * x + y * y <= 1;
-      if (hit) inside++;
       dctx.fillStyle = hit ? "#2b6cb0" : "#dd6b20";
       dctx.fillRect(x * s - 1.5, (1 - y) * s - 1.5, 3, 3);
     }
     drawArc();
-    $("dotsText").textContent = `${fmtN(drawn)} points shown: ${fmtN(inside)} inside → π ≈ 4 × ${inside} ÷ ${drawn} = ${(4 * inside / drawn).toFixed(4)}`;
     if (drawn >= max) clearInterval(dotTimer);
   }, 30);
 }
@@ -214,7 +211,9 @@ function show(d) {
   const seqMs = median(d.trials.map((t) => t.seqMs)), parMs = median(d.trials.map((t) => t.parMs));
   const seqPi = mean(d.trials.map((t) => t.seqPi)), parPi = mean(d.trials.map((t) => t.parPi));
   const speedup = seqMs / parMs, eff = speedup / d.threads;
-  const parErr = mean(d.trials.map((t) => Math.abs(t.parPi - Math.PI)));
+  // error of one trial = |estimate - real pi|; like the times, we show the median over the trials
+  const seqErr = median(d.trials.map((t) => Math.abs(t.seqPi - Math.PI)));
+  const parErr = median(d.trials.map((t) => Math.abs(t.parPi - Math.PI)));
   const faster = speedup > 1.05;
 
   $("summary").innerHTML = `
@@ -222,9 +221,9 @@ function show(d) {
       <div class="stat"><div class="k">Sequential</div><div class="v">${fmtMs(seqMs)} ms</div><div class="s">median of ${d.reps}</div></div>
       <div class="stat"><div class="k">Parallel</div><div class="v">${fmtMs(parMs)} ms</div><div class="s">${d.threads} threads, median of ${d.reps}</div></div>
       <div class="stat"><div class="k">Speedup</div><div class="v" style="color:${faster ? "var(--green)" : "var(--red)"}">${speedup.toFixed(2)}×</div><div class="s">efficiency ${eff.toFixed(2)}</div></div>
-      <div class="stat"><div class="k">π (parallel)</div><div class="v">${parPi.toFixed(6)}</div><div class="s">sequential ${seqPi.toFixed(6)}</div></div>
-      <div class="stat"><div class="k">Average error</div><div class="v">${parErr.toExponential(1)}</div><div class="s">expected ≈ ${d.expectedError.toExponential(1)}</div></div>
-      <div class="stat"><div class="k">Real π</div><div class="v">3.141593</div><div class="s">Math.PI</div></div>
+      <div class="stat"><div class="k">Sequential error</div><div class="v">${seqErr.toExponential(1)}</div><div class="s">median of ${d.reps} · π ≈ ${seqPi.toFixed(6)}</div></div>
+      <div class="stat"><div class="k">Parallel error</div><div class="v">${parErr.toExponential(1)}</div><div class="s">median of ${d.reps} · π ≈ ${parPi.toFixed(6)}</div></div>
+      <div class="stat"><div class="k">Real π</div><div class="v">3.141593</div><div class="s">expected error ≈ ${d.expectedError.toExponential(1)}</div></div>
     </div>
     <div class="verdict">${faster
       ? `Parallel was <b>${speedup.toFixed(1)}× faster</b> with ${d.threads} threads.` + (d.threads > d.cores ? " (More threads than the CPU has.)" : "")
@@ -234,13 +233,13 @@ function show(d) {
   lastTrials = d.trials;
   drawBars(d.trials);
 
-  $("trials").innerHTML = `<table><tr><th>Trial</th><th>Sequential π</th><th>Seq. ms</th><th>Parallel π</th><th>Par. ms</th><th>Speedup</th></tr>${
-    d.trials.map((t, i) => `<tr><td>${i + 1}</td><td>${t.seqPi.toFixed(8)}</td><td>${fmtMs(t.seqMs)}</td><td>${t.parPi.toFixed(8)}</td><td>${fmtMs(t.parMs)}</td><td>${(t.seqMs / t.parMs).toFixed(2)}×</td></tr>`).join("")
+  $("trials").innerHTML = `<table><tr><th>Trial</th><th>Sequential π</th><th>Seq. error</th><th>Seq. ms</th><th>Parallel π</th><th>Par. error</th><th>Par. ms</th><th>Speedup</th></tr>${
+    d.trials.map((t, i) => `<tr><td>${i + 1}</td><td>${t.seqPi.toFixed(8)}</td><td>${Math.abs(t.seqPi - Math.PI).toExponential(2)}</td><td>${fmtMs(t.seqMs)}</td><td>${t.parPi.toFixed(8)}</td><td>${Math.abs(t.parPi - Math.PI).toExponential(2)}</td><td>${fmtMs(t.parMs)}</td><td>${(t.seqMs / t.parMs).toFixed(2)}×</td></tr>`).join("")
   }</table>`;
 
-  runs.push({ points: d.points, threads: d.threads, reps: d.reps, seqMs, parMs, speedup, eff, parPi });
-  $("history").innerHTML = `<table><tr><th>#</th><th>Points</th><th>Threads</th><th>Seq. ms</th><th>Par. ms</th><th>Speedup</th><th>Efficiency</th><th>π (parallel)</th></tr>${
-    runs.map((h, i) => `<tr><td>${i + 1}</td><td>${fmtN(h.points)}</td><td>${h.threads}</td><td>${fmtMs(h.seqMs)}</td><td>${fmtMs(h.parMs)}</td><td>${h.speedup.toFixed(2)}×</td><td>${h.eff.toFixed(2)}</td><td>${h.parPi.toFixed(6)}</td></tr>`).reverse().join("")
+  runs.push({ points: d.points, threads: d.threads, reps: d.reps, seqMs, parMs, speedup, eff, seqErr, parErr });
+  $("history").innerHTML = `<table><tr><th>#</th><th>Points</th><th>Threads</th><th>Seq. ms</th><th>Par. ms</th><th>Speedup</th><th>Efficiency</th><th>Seq. error</th><th>Par. error</th></tr>${
+    runs.map((h, i) => `<tr><td>${i + 1}</td><td>${fmtN(h.points)}</td><td>${h.threads}</td><td>${fmtMs(h.seqMs)}</td><td>${fmtMs(h.parMs)}</td><td>${h.speedup.toFixed(2)}×</td><td>${h.eff.toFixed(2)}</td><td>${h.seqErr.toExponential(1)}</td><td>${h.parErr.toExponential(1)}</td></tr>`).reverse().join("")
   }</table>`;
 }
 

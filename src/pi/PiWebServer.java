@@ -103,8 +103,7 @@ public class PiWebServer {
         int reps = (int) number(q, "reps", 1, MAX_REPS);
         SimulationConfig config = new SimulationConfig(points, threads);
 
-        sequential.estimatePi(config); // warm-up so the JIT compiles the loops
-        parallel.estimatePi(config);
+        PiExperimentRunner.warmUp(sequential, parallel, threads); // same warm-up as the terminal mode
 
         StringBuilder trials = new StringBuilder();
         for (int i = 0; i < reps; i++) {
